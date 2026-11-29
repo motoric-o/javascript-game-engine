@@ -161,6 +161,30 @@ export default class Physics {
         const shape = obj.colliderShape ?? "box";
         const params = obj.colliderParams;
 
+        /** AIMOD
+         * prompt: offset box/sphere/capsule colliders to the mesh's bounding-box center (GLTF models are rarely centered on their origin)
+         */
+        // AIGEN
+        if (shape === "trimesh" || shape === "convexHull") {
+            const geomData = this.extractGeometryData(target);
+            if (!geomData) return null;
+            return shape === "trimesh"
+                ? RAPIER.ColliderDesc.trimesh(geomData.vertices, geomData.indices)
+                : RAPIER.ColliderDesc.convexHull(geomData.vertices);
+        }
+
+        // AIMOD: sphere / capsule / box (unknown shapes fall back to box)
+        // AIMOD: params.offset {x,y,z} (unscaled, like halfHeight/radius) overrides the auto bounding-box center
+        const desc = this.buildPrimitiveColliderDesc(shape, params, target);
+        const center = desc ? (params?.offset ?? this.getLocalCenter(target)) : null;
+        if (center) {
+            desc.setTranslation(center.x, center.y, center.z);
+        }
+        return desc;
+    }
+
+    // AIMOD: split out of buildColliderDesc so the center offset can be applied to every primitive shape
+    buildPrimitiveColliderDesc(shape, params, target) {
         if (shape === "sphere") {
             const radius = params?.radius ?? this.getHalfExtents(target)?.x ?? 0.5;
             return RAPIER.ColliderDesc.ball(Math.max(radius, 1e-4));
@@ -178,15 +202,7 @@ export default class Physics {
             return RAPIER.ColliderDesc.capsule(Math.max(halfHeight, 1e-4), Math.max(radius, 1e-4));
         }
 
-        if (shape === "trimesh" || shape === "convexHull") {
-            const geomData = this.extractGeometryData(target);
-            if (!geomData) return null;
-            return shape === "trimesh"
-                ? RAPIER.ColliderDesc.trimesh(geomData.vertices, geomData.indices)
-                : RAPIER.ColliderDesc.convexHull(geomData.vertices);
-        }
-
-        // Default: "box" (cuboid)
+        // "box" (cuboid)
         let hx, hy, hz;
         if (params?.halfExtents) {
             hx = params.halfExtents.x;
@@ -215,6 +231,18 @@ export default class Physics {
             size.y * 0.5 * Math.abs(scale.y),
             size.z * 0.5 * Math.abs(scale.z)
         );
+    }
+
+    // AIMOD: bounding-box center in body space (scaled like getHalfExtents); null when already centered or empty
+    getLocalCenter(target) {
+        const localBox = this.getLocalBoundingBox(target);
+        if (localBox.isEmpty()) {
+            return null;
+        }
+        const center = localBox.getCenter(Vector3());
+        const scale = target.getWorldScale(Vector3());
+        center.set(center.x * scale.x, center.y * scale.y, center.z * scale.z);
+        return center.lengthSq() > 1e-10 ? center : null;
     }
 
     getLocalBoundingBox(target) {
@@ -491,5 +519,36 @@ export default class Physics {
             normal: Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
             distance: hit.timeOfImpact
         };
+    }
+
+    /** AIGEN
+     * prompt: make the attack use a hitbox in front instead of a direction check (box overlap query returning GameObjects)
+     */
+    // Returns every GameObject whose collider overlaps a box at `center` with `halfExtents`, rotated by `rotation`.
+    overlapBox(center, halfExtents, rotation = null, excludeObj = null) {
+        if (!this.isReady) {
+            return [];
+        }
+
+        const shape = new RAPIER.Cuboid(halfExtents.x, halfExtents.y, halfExtents.z);
+        const rot = rotation
+            ? { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w }
+            : { x: 0, y: 0, z: 0, w: 1 };
+
+        const found = new Set();
+        this.world.intersectionsWithShape(
+            { x: center.x, y: center.y, z: center.z },
+            rot,
+            shape,
+            (collider) => {
+                const obj = this.colliderMap.get(collider.handle);
+                if (obj && obj !== excludeObj) {
+                    found.add(obj);
+                }
+                return true; // keep searching
+            }
+        );
+
+        return [...found];
     }
 }

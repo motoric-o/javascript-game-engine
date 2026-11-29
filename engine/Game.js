@@ -135,9 +135,8 @@ export default class Game {
                     this.Scene.currentScene.root.remove(object.root);
                 }
 
-                for (let bind of object.stepped) {
-                    bind(object, this.settings.tickRate);
-                }
+                // AIMOD: removed the per-object stepped loop here; stepObjectTree() below already runs it,
+                // so top-level objects were being stepped twice per tick (double-speed animations/particles)
             }
 
             for (let i = this.staticObjects.length - 1; i >= 0; i--) {
