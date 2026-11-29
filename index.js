@@ -5,6 +5,8 @@
  * prompt 4: add more scenarios in the scene to test followTarget persistent trail and SaveManager save/load
  * prompt 5: make one more trail that's not persistent for the player to test the local space particles
  * prompt 6: add a separated pathfinding test section at the bottom of index.js for Navigation and NavAgent
+ * prompt 7: replace the player with the Warrior model and make a bunch of orc enemies follow the player; both can attack
+ *           and die by disappearing immediately. Keep it simple, focus on the animation loader
  */
 import * as THREE from "three";
 import Game from "./engine/Game.js";
@@ -19,6 +21,7 @@ import UIElement from "./engine/GameObjects/UI/UIElement.js";
 import Navigation from "./engine/Core/Navigation.js";
 import NavAgent from "./engine/GameObjects/AI/NavAgent.js";
 import { Vector3, clamp } from "./engine/Util/Math.js";
+import ModelObject from "./engine/GameObjects/3D/ModelObject.js";
 
 const game = new Game({
     clearColor: 0x16162a,
@@ -161,17 +164,48 @@ const hitSparks = new ParticleEmitter({
 });
 scene.addObject(hitSparks);
 
-// Player Capsule with Unity-style CharacterController child (auto-switches bodyType to "kinematicPosition")
-const playerMesh = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.4, 1.0, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
-);
-playerMesh.position.set(0, 1.5, 4);
-playerMesh.castShadow = true;
-playerMesh.receiveShadow = true;
+/** AIGEN
+ * prompt 7: replace the player with the Warrior model (animated ModelObject)
+ */
+// Measure only the skinned body: props attached to bones (e.g. the Warrior's sword in T-pose)
+// stick out below the feet and would make the model too small and sink the collider into the floor.
+function getBodyHeight(root) {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    root.traverse((child) => {
+        if (child.isSkinnedMesh) {
+            child.geometry.computeBoundingBox();
+            box.union(child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld));
+        }
+    });
+    if (box.isEmpty()) {
+        box.setFromObject(root);
+    }
+    return box.getSize(new THREE.Vector3()).y;
+}
 
-const player = new PhysicalObject(playerMesh)
-    .setColliderShape("capsule", { halfHeight: 0.5, radius: 0.4 });
+// Load a rigged GLTF character, scale it to `height`, give it a capsule collider and its animation clips.
+// The model's origin is at its feet, so setPosition() places the feet.
+async function spawnCharacter(url, height, radius = 0.4) {
+    const root = await game.Assets.instantiate(url);
+    const model = new ModelObject(root);
+
+    root.scale.setScalar(height / getBodyHeight(root));
+
+    // AIMOD: explicit offset puts the capsule bottom exactly at the feet (origin), not at the bounding-box center
+    model.setColliderShape("capsule", {
+        halfHeight: Math.max(height / 2 - radius, 0.05),
+        radius,
+        offset: { x: 0, y: height / 2, z: 0 }
+    });
+    model.setAnimations(await game.Assets.getAnimations(url));
+    return model;
+}
+
+const PLAYER_SPAWN = Vector3(0, 0.2, 4);
+const player = await spawnCharacter("/models/Warrior.gltf", 1.8);
+player.setPosition(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
+player.play("Idle");
 
 const playerCC = new CharacterController("PlayerCC")
     .setOffset(0.02)
@@ -193,7 +227,7 @@ const playerTrail = new ParticleEmitter({
     rate: 30,
     persistent: true,
     followTarget: player,
-    followOffset: Vector3(0, -0.75, 0),
+    followOffset: Vector3(0, 0.05, 0), // AIMOD: player origin is now at the feet
     lifetimeMin: 0.35,
     lifetimeMax: 0.75,
     speedMin: 0.1,
@@ -350,6 +384,12 @@ for (let i = 0; i < 5; i++) {
     scene.addObject(crate);
 }
 
+// Dynamic duck: falls and gets knocked around
+const duckRoot = await game.Assets.instantiate("/models/Duck.glb");
+const duck = new ModelObject(duckRoot);
+duck.setPosition(2, 3, 0);
+scene.addObject(duck);
+
 // Orbit Camera & Custom Player Movement State
 let yaw = 0;
 let pitch = 0.38;
@@ -357,6 +397,71 @@ let zoom = 10;
 let verticalVelocity = 0;
 const GRAVITY = -22;
 const JUMP_SPEED = 8.5;
+
+/** AIGEN
+ * prompt 7: player sword attack (F) kills orcs in front; the player can't die (orc hits only show sparks)
+ */
+const PLAYER_ATTACK_RANGE = 2.2;
+const PLAYER_HIT_DELAY = 0.35; // seconds into the swing when the hit lands
+let playerAttacking = false;
+let playerHitTimer = -1;
+
+function startPlayerAttack() {
+    playerAttacking = true;
+    playerHitTimer = PLAYER_HIT_DELAY;
+    player.playOnce("Sword_Attack", 0.1, () => {
+        playerAttacking = false;
+    });
+}
+
+/** AIGEN
+ * prompt: make the attack not use direction but a hitbox in front
+ */
+// Sword hitbox: 1.6 wide, 1.8 tall, PLAYER_ATTACK_RANGE deep, starting just in front of the Warrior's body
+const HITBOX_HALF = Vector3(0.8, 0.9, PLAYER_ATTACK_RANGE / 2);
+const HITBOX_START = 0.3; // distance from the player's center to the front face of the body
+
+// Debug view of the hitbox (only flashes while the DebugManager is on)
+const hitboxMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(HITBOX_HALF.x * 2, HITBOX_HALF.y * 2, HITBOX_HALF.z * 2),
+    new THREE.MeshBasicMaterial({ color: 0xff3b3b, wireframe: true })
+);
+hitboxMesh.visible = false;
+scene.root.add(hitboxMesh);
+
+function landPlayerHit() {
+    const pos = player.getPosition();
+    // Use the quaternion (not rotation.y) so facing is correct at any angle
+    const rot = player.root.quaternion.clone();
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(rot);
+    forward.y = 0;
+    forward.normalize();
+
+    const reach = HITBOX_START + HITBOX_HALF.z;
+    const center = Vector3(pos.x + forward.x * reach, pos.y + HITBOX_HALF.y, pos.z + forward.z * reach);
+
+    if (game.Debug.enabled) {
+        hitboxMesh.position.copy(center);
+        hitboxMesh.quaternion.copy(rot);
+        hitboxMesh.visible = true;
+        setTimeout(() => { hitboxMesh.visible = false; }, 150);
+    }
+
+    const hitObjects = game.Physics.overlapBox(center, HITBOX_HALF, rot, player);
+
+    for (const orc of [...orcs]) { // copy: killOrc() removes from the list
+        if (hitObjects.includes(orc.model)) {
+            killOrc(orc);
+        }
+    }
+}
+
+// The player can't die: an orc hit only shows sparks
+function hitPlayer() {
+    const p = player.getPosition();
+    hitSparks.setPosition(p.x, p.y + 1.2, p.z).burst(15);
+    console.log("[Combat] Player was hit by an orc!");
+}
 
 console.log(
     "[Rapier3D + EventManager + Environment + DebugManager Test Controls]\n" +
@@ -368,6 +473,7 @@ console.log(
     "  H            : Toggle DebugManager (overlay, Rapier wireframes, grid/axes/shadow helpers)\n" +
     "  Scroll Wheel : Zoom camera\n" +
     "  Left-Click   : camera.raycast() (kick crate via applyImpulse + emit event, or spawn Debris)\n" +
+    "  F            : Sword attack (kills orcs in front of the Warrior)\n" +
     "  Try walking up the stairs (left), ramp (right), and lit bonfire sensor zone (back)!"
 );
 
@@ -434,21 +540,46 @@ game.bindToUpdate((dt) => {
         const right = Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
         const moveDir = Vector3(0, 0, 0);
 
-        if (input.isKeyDown("w")) moveDir.add(forward);
-        if (input.isKeyDown("s")) moveDir.sub(forward);
-        if (input.isKeyDown("d")) moveDir.add(right);
-        if (input.isKeyDown("a")) moveDir.sub(right);
+        // AIMOD: no movement mid-swing
+        const canAct = !playerAttacking;
 
-        const speed = input.isKeyDown("shift") ? 9.5 : 5.5;
-        if (moveDir.lengthSq() > 0) {
-            moveDir.normalize().multiplyScalar(speed);
+        if (canAct) {
+            if (input.isKeyDown("w")) moveDir.add(forward);
+            if (input.isKeyDown("s")) moveDir.sub(forward);
+            if (input.isKeyDown("d")) moveDir.add(right);
+            if (input.isKeyDown("a")) moveDir.sub(right);
         }
 
+        const speed = input.isKeyDown("shift") ? 9.5 : 5.5;
+        const isMoving = moveDir.lengthSq() > 0;
+        if (isMoving) {
+            moveDir.normalize().multiplyScalar(speed);
+            // AIGEN: turn the Warrior to face where it walks (model faces +Z)
+            player.setRotation(0, Math.atan2(moveDir.x, moveDir.z), 0);
+        }
+
+        /** AIGEN
+         * prompt 7: pick the Warrior animation from the movement state
+         */
+        if (canAct && input.isKeyPressed("f")) {
+            startPlayerAttack();
+        } else if (canAct) {
+            player.play(isMoving ? "Run" : "Idle");
+        }
+
+        if (playerHitTimer > 0) {
+            playerHitTimer -= dt;
+            if (playerHitTimer <= 0) {
+                landPlayerHit();
+            }
+        }
+
+        // USER
         if (playerCC.grounded && verticalVelocity < 0) {
             verticalVelocity = -0.5; // small downward bias to keep ground snap engaged
         }
 
-        if (input.isKeyPressed(" ") && playerCC.grounded) {
+        if (canAct && input.isKeyPressed(" ") && playerCC.grounded) {
             verticalVelocity = JUMP_SPEED;
             console.log("Jump!");
         }
@@ -501,10 +632,10 @@ game.bindToUpdate((dt) => {
     const target = player.getPosition();
     camera.root.position.set(
         target.x + Math.sin(yaw) * Math.cos(pitch) * zoom,
-        target.y + Math.sin(pitch) * zoom + 0.8,
+        target.y + Math.sin(pitch) * zoom + 1.8, // AIMOD: player origin is now at the feet (+1.0)
         target.z + Math.cos(yaw) * Math.cos(pitch) * zoom
     );
-    camera.lookAt(Vector3(target.x, target.y + 0.4, target.z));
+    camera.lookAt(Vector3(target.x, target.y + 1.4, target.z));
 });
 
 // ==================== PATHFINDING TEST SECTION ====================
@@ -516,59 +647,115 @@ const navGeo = new THREE.PlaneGeometry(26, 26, 12, 12);
 navGeo.rotateX(-Math.PI / 2);
 navigation.loadNavMesh("arena", navGeo);
 
-const enemyMesh = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.4, 1.0, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0xef4444 })
-);
-enemyMesh.position.set(8, 1.5, -8);
-enemyMesh.castShadow = true;
-enemyMesh.receiveShadow = true;
+/** AIGEN
+ * prompt 7: a bunch of animated orc enemies (character-orc.glb) chasing the player with NavAgent; they attack when close
+ */
+const ORC_URL = "/models/Dungeon/character-orc.glb";
+const ORC_SPAWNS = [[8, -8], [-8, -8], [9, 6], [-9, 5]];
+const ORC_SPEED = 3.6;
+const ORC_ATTACK_RANGE = 1.9;
+const ORC_ATTACK_COOLDOWN = 1.6;
+const ORC_HIT_DELAY = 0.35;
 
-const enemy = new PhysicalObject(enemyMesh)
-    .setColliderShape("capsule", { halfHeight: 0.5, radius: 0.4 });
+const orcs = [];
 
-const enemyCC = new CharacterController("EnemyCC")
-    .setOffset(0.02)
-    .setMaxSlopeClimbAngle(45 * Math.PI / 180)
-    .setSnapToGround(0.35);
+for (const [x, z] of ORC_SPAWNS) {
+    const model = await spawnCharacter(ORC_URL, 1.7, 0.35);
+    model.setPosition(x, 0.2, z);
 
-const enemyNav = new NavAgent("EnemyNav")
-    .setZone("arena")
-    .setStoppingDistance(1.8)
-    .setRepathInterval(0.25);
+    const cc = new CharacterController("OrcCC")
+        .setOffset(0.02)
+        .setMaxSlopeClimbAngle(45 * Math.PI / 180)
+        .setSnapToGround(0.35);
 
-enemy.addChild(enemyCC);
-enemy.addChild(enemyNav);
-scene.addObject(enemy);
+    const nav = new NavAgent("OrcNav")
+        .setZone("arena")
+        .setStoppingDistance(1.6)
+        .setRepathInterval(0.25);
 
-let enemyVerticalVel = 0;
-const ENEMY_SPEED = 3.6;
+    model.addChild(cc);
+    model.addChild(nav);
+    model.play("idle");
+    scene.addObject(model);
+
+    orcs.push({ model, cc, nav, verticalVel: 0, attacking: false, cooldown: 0, hitTimer: -1 });
+}
+
+// Orcs die by disappearing immediately (the game loop unregisters and removes destroyed objects)
+function killOrc(orc) {
+    const p = orc.model.getPosition();
+    hitSparks.setPosition(p.x, p.y + 1.0, p.z).burst(25);
+    orc.model.destroy();
+    orcs.splice(orcs.indexOf(orc), 1);
+    console.log(`[Combat] Orc slain! ${orcs.length} left.`);
+}
 
 game.bindToUpdate((dt) => {
-    if (!enemyCC.controller || !enemy.collider || !enemy.rigidBody) {
-        return;
-    }
-
     const playerPos = player.getPosition();
-    enemyNav.setTarget(Vector3(playerPos.x, 0, playerPos.z));
 
-    const steerDir = enemyNav.update(dt, navigation);
+    for (const orc of orcs) {
+        const { model, cc, nav } = orc;
+        if (!cc.controller || !model.collider || !model.rigidBody) {
+            continue;
+        }
 
-    if (enemyCC.grounded && enemyVerticalVel < 0) {
-        enemyVerticalVel = -0.5;
+        const pos = model.getPosition();
+        const dx = playerPos.x - pos.x;
+        const dz = playerPos.z - pos.z;
+        const distToPlayer = Math.hypot(dx, dz);
+
+        // Chase (stand still while swinging)
+        let steerDir = Vector3(0, 0, 0);
+        if (!orc.attacking) {
+            nav.setTarget(Vector3(playerPos.x, 0, playerPos.z));
+            steerDir = nav.update(dt, navigation);
+        }
+        const isMoving = steerDir.lengthSq() > 0;
+
+        if (cc.grounded && orc.verticalVel < 0) {
+            orc.verticalVel = -0.5;
+        }
+        orc.verticalVel += GRAVITY * dt;
+
+        const desired = {
+            x: steerDir.x * ORC_SPEED * dt,
+            y: orc.verticalVel * dt,
+            z: steerDir.z * ORC_SPEED * dt
+        };
+
+        cc.controller.computeColliderMovement(model.collider, desired, 8);
+        const corrected = cc.controller.computedMovement();
+        const bodyPos = model.rigidBody.translation();
+        model.setPosition(bodyPos.x + corrected.x, bodyPos.y + corrected.y, bodyPos.z + corrected.z);
+
+        // Face the walk direction, or the player when standing next to them
+        if (isMoving) {
+            model.setRotation(0, Math.atan2(steerDir.x, steerDir.z), 0);
+        } else if (distToPlayer > 0.01) {
+            model.setRotation(0, Math.atan2(dx, dz), 0);
+        }
+
+        // Attack when close, otherwise walk/idle
+        orc.cooldown -= dt;
+        if (!orc.attacking && distToPlayer <= ORC_ATTACK_RANGE && orc.cooldown <= 0) {
+            orc.attacking = true;
+            orc.cooldown = ORC_ATTACK_COOLDOWN;
+            orc.hitTimer = ORC_HIT_DELAY;
+            model.playOnce("attack-melee-right", 0.1, () => {
+                orc.attacking = false;
+            });
+        } else if (!orc.attacking) {
+            model.play(isMoving ? "walk" : "idle");
+        }
+
+        // The swing lands after a short delay; the player can dodge out of range
+        if (orc.hitTimer > 0) {
+            orc.hitTimer -= dt;
+            if (orc.hitTimer <= 0 && distToPlayer <= ORC_ATTACK_RANGE + 0.3) {
+                hitPlayer();
+            }
+        }
     }
-    enemyVerticalVel += GRAVITY * dt;
-
-    const desired = {
-        x: steerDir.x * ENEMY_SPEED * dt,
-        y: enemyVerticalVel * dt,
-        z: steerDir.z * ENEMY_SPEED * dt
-    };
-
-    enemyCC.controller.computeColliderMovement(enemy.collider, desired, 8);
-    const corrected = enemyCC.controller.computedMovement();
-    const pos = enemy.rigidBody.translation();
-    enemy.setPosition(pos.x + corrected.x, pos.y + corrected.y, pos.z + corrected.z);
 });
 // ==================== END PATHFINDING TEST SECTION ====================
 

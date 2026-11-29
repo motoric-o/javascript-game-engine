@@ -8,6 +8,8 @@ import EventManager from "./Core/EventManager.js";
 import DebugManager from "./Core/DebugManager.js";
 import UIManager from "./Core/UIManager.js";
 import SaveManager from "./Core/SaveManager.js";
+// AIMOD: register AssetManager
+import AssetManager from "./Core/AssetManager.js";
 import AudioManager from "./Core/AudioManager.js";
 
 export default class Game {
@@ -51,6 +53,7 @@ export default class Game {
         this.Debug = new DebugManager(this.settings.debug);
         this.Saves = new SaveManager(this.settings.savePrefix);
         this.UIManager = new UIManager();
+        this.Assets = new AssetManager(); // AIMOD: register AssetManager
         this.Audio = new AudioManager();
         this.camera = null;
         
@@ -139,9 +142,8 @@ export default class Game {
                     this.Scene.currentScene.root.remove(object.root);
                 }
 
-                for (let bind of object.stepped) {
-                    bind(object, this.settings.tickRate);
-                }
+                // AIMOD: removed the per-object stepped loop here; stepObjectTree() below already runs it,
+                // so top-level objects were being stepped twice per tick (double-speed animations/particles)
             }
 
             for (let i = this.staticObjects.length - 1; i >= 0; i--) {
