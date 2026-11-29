@@ -10,6 +10,7 @@ import UIManager from "./Core/UIManager.js";
 import SaveManager from "./Core/SaveManager.js";
 // AIMOD: register AssetManager
 import AssetManager from "./Core/AssetManager.js";
+import AudioManager from "./Core/AudioManager.js";
 
 export default class Game {
     constructor(params) {
@@ -18,6 +19,7 @@ export default class Game {
             width: window.innerWidth,
             height: window.innerHeight,
 
+            audioShorcuts: true,
             antialias: true,
             pixelRatio: Math.min(window.devicePixelRatio, 2),
             shadowMap: true,
@@ -52,6 +54,7 @@ export default class Game {
         this.Saves = new SaveManager(this.settings.savePrefix);
         this.UIManager = new UIManager();
         this.Assets = new AssetManager(); // AIMOD: register AssetManager
+        this.Audio = new AudioManager();
         this.camera = null;
         
         this.clock = 0;
@@ -66,6 +69,10 @@ export default class Game {
         this.staticObjects = [];
         
         this.stepped = [];
+
+        if (this.settings.audioShortcuts) {
+            this.Audio.bindShortcuts(typeof this.settings.audioShortcuts === "object" ? this.settings.audioShortcuts : {});
+        }
         
         window.addEventListener("resize", () => this.onResize());
     }
