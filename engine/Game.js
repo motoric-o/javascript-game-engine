@@ -8,6 +8,7 @@ import EventManager from "./Core/EventManager.js";
 import DebugManager from "./Core/DebugManager.js";
 import UIManager from "./Core/UIManager.js";
 import SaveManager from "./Core/SaveManager.js";
+import AudioManager from "./Core/AudioManager.js";
 
 export default class Game {
     constructor(params) {
@@ -16,6 +17,7 @@ export default class Game {
             width: window.innerWidth,
             height: window.innerHeight,
 
+            audioShorcuts: true,
             antialias: true,
             pixelRatio: Math.min(window.devicePixelRatio, 2),
             shadowMap: true,
@@ -49,6 +51,7 @@ export default class Game {
         this.Debug = new DebugManager(this.settings.debug);
         this.Saves = new SaveManager(this.settings.savePrefix);
         this.UIManager = new UIManager();
+        this.Audio = new AudioManager();
         this.camera = null;
         
         this.clock = 0;
@@ -63,6 +66,10 @@ export default class Game {
         this.staticObjects = [];
         
         this.stepped = [];
+
+        if (this.settings.audioShortcuts) {
+            this.Audio.bindShortcuts(typeof this.settings.audioShortcuts === "object" ? this.settings.audioShortcuts : {});
+        }
         
         window.addEventListener("resize", () => this.onResize());
     }

@@ -62,6 +62,7 @@ export default class SceneManager {
             
             this.currentScene.environment?.clear(this.currentScene);
             game.Debug.detachFromScene(this.currentScene);
+            game.Audio.stopSceneAudio(this.currentScene);a
         }
 
         nextScene.environment?.apply(nextScene);
@@ -72,6 +73,7 @@ export default class SceneManager {
         game.camera = this.currentScene.camera;
         game.camera.setPhysics(game.Physics);
         game.camera.onResize(game.settings.width, game.settings.height);
+        game.Audio.attachToCamera(game.camera);
 
         for (let object of game.dynamicObjects) {
             if (object.root?.isObject3D) {
@@ -108,7 +110,6 @@ export default class SceneManager {
         game.stepped = [...game.stepped, ...this.currentScene.stepped];
 
         // USER
-
         for (let bind of this.currentScene.onEnter) {
             bind(this.currentScene);
         }
