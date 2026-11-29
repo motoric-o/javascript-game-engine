@@ -8,6 +8,8 @@ import EventManager from "./Core/EventManager.js";
 import DebugManager from "./Core/DebugManager.js";
 import UIManager from "./Core/UIManager.js";
 import SaveManager from "./Core/SaveManager.js";
+// AIMOD: register AssetManager
+import AssetManager from "./Core/AssetManager.js";
 
 export default class Game {
     constructor(params) {
@@ -49,6 +51,7 @@ export default class Game {
         this.Debug = new DebugManager(this.settings.debug);
         this.Saves = new SaveManager(this.settings.savePrefix);
         this.UIManager = new UIManager();
+        this.Assets = new AssetManager(); // AIMOD: register AssetManager
         this.camera = null;
         
         this.clock = 0;
