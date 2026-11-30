@@ -63,6 +63,7 @@ export default class SceneManager {
             this.currentScene.environment?.clear(this.currentScene);
             game.Debug.detachFromScene(this.currentScene);
             game.Audio.stopSceneAudio(this.currentScene);
+            game.Cutscene.killAll();
         }
 
         nextScene.environment?.apply(nextScene);
