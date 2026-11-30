@@ -11,6 +11,7 @@ import SaveManager from "./Core/SaveManager.js";
 // AIMOD: register AssetManager
 import AssetManager from "./Core/AssetManager.js";
 import AudioManager from "./Core/AudioManager.js";
+import CutSceneManager from "./Core/CutSceneManager.js";
 
 export default class Game {
     constructor(params) {
@@ -55,6 +56,7 @@ export default class Game {
         this.UIManager = new UIManager();
         this.Assets = new AssetManager(); // AIMOD: register AssetManager
         this.Audio = new AudioManager();
+        this.Cutscene = new CutsceneManager(this);
         this.camera = null;
         
         this.clock = 0;
