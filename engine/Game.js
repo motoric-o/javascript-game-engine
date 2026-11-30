@@ -4,6 +4,14 @@ import Physics from "./Core/Physics.js";
 import Debris from "./GameObjects/3D/Debris.js";
 import SceneManager from "./Core/SceneManager.js";
 import InputManager from "./Core/InputManager.js";
+import EventManager from "./Core/EventManager.js";
+import DebugManager from "./Core/DebugManager.js";
+import UIManager from "./Core/UIManager.js";
+import SaveManager from "./Core/SaveManager.js";
+// AIMOD: register AssetManager
+import AssetManager from "./Core/AssetManager.js";
+import AudioManager from "./Core/AudioManager.js";
+import CutsceneManager from "./Core/CutsceneManager.js";
 
 export default class Game {
     constructor(params) {
@@ -12,16 +20,19 @@ export default class Game {
             width: window.innerWidth,
             height: window.innerHeight,
 
+            audioShorcuts: true,
             antialias: true,
             pixelRatio: Math.min(window.devicePixelRatio, 2),
             shadowMap: true,
-            shadowMapType: THREE.VSMShadowMap,
+            shadowMapType: THREE.PCFShadowMap,
             clearColor: 0x000000,
 
             tickRate: 1/60,
             maxDt: 0.25,
 
             startScene: null,
+
+            savePrefix: "game_",
 
             debug: false
         }
@@ -36,11 +47,17 @@ export default class Game {
         this.renderer.shadowMap.type = this.settings.shadowMapType;
         this.settings.container.appendChild(this.renderer.domElement);
 
-        this.sceneManager = new SceneManager();
-        this.inputManager = new InputManager(this.renderer.domElement);
-        this.physics = new Physics();
+        this.Scene = new SceneManager();
+        this.Input = new InputManager(this.renderer.domElement);
+        this.Physics = new Physics();
+        this.Event = new EventManager();
+        this.Debug = new DebugManager(this.settings.debug);
+        this.Saves = new SaveManager(this.settings.savePrefix);
+        this.UIManager = new UIManager();
+        this.Assets = new AssetManager(); // AIMOD: register AssetManager
+        this.Audio = new AudioManager();
+        this.Cutscene = new CutsceneManager(this);
         this.camera = null;
-        this.uiManager = null;
         
         this.clock = 0;
         this.previous = 0;
@@ -54,16 +71,29 @@ export default class Game {
         this.staticObjects = [];
         
         this.stepped = [];
+
+        if (this.settings.audioShortcuts) {
+            this.Audio.bindShortcuts(typeof this.settings.audioShortcuts === "object" ? this.settings.audioShortcuts : {});
+        }
         
         window.addEventListener("resize", () => this.onResize());
     }
 
+    async init() {
+        await this.Physics.init();
+    }
+
     start() {
-        if (this.settings.startScene != null && this.sceneManager.currentScene == null) {
-            this.sceneManager.enterScene(this.settings.startScene, this);
+        if (!this.Physics.isReady) {
+            console.error("ERROR: Physics engine is not initialized. Call await game.init() before calling game.start().");
+            return;
         }
 
-        if (this.sceneManager.currentScene == null) {
+        if (this.settings.startScene != null && this.Scene.currentScene == null) {
+            this.Scene.enterScene(this.settings.startScene, this);
+        }
+
+        if (this.Scene.currentScene == null) {
             console.error("ERROR: No scenes are set to start.");
             return;
         }
@@ -86,7 +116,7 @@ export default class Game {
     }
 
     tick(timestamp) {
-        if (!this.isRunning || !this.sceneManager.currentScene || !this.camera) {
+        if (!this.isRunning || !this.Scene.currentScene || !this.camera) {
             return;
         }
 
@@ -96,7 +126,7 @@ export default class Game {
         this.accumulated += delta;
 
         while (this.accumulated >= this.settings.tickRate) {
-            // Check if object is destroyed
+            // Check if object is destroyed and update objects
             for (let i = this.dynamicObjects.length - 1; i >= 0; i--) {
                 const object = this.dynamicObjects[i];
 
@@ -109,9 +139,13 @@ export default class Game {
                 }
 
                 if (object.destroyed) {
+                    this.Physics.unregisterBody(object);
                     this.dynamicObjects.splice(i, 1);
-                    this.sceneManager.currentScene.root.remove(object.root);
+                    this.Scene.currentScene.root.remove(object.root);
                 }
+
+                // AIMOD: removed the per-object stepped loop here; stepObjectTree() below already runs it,
+                // so top-level objects were being stepped twice per tick (double-speed animations/particles)
             }
 
             for (let i = this.staticObjects.length - 1; i >= 0; i--) {
@@ -126,39 +160,79 @@ export default class Game {
                 }
 
                 if (object.destroyed) {
+                    this.Physics.unregisterBody(object);
                     this.staticObjects.splice(i, 1);
-                    this.sceneManager.currentScene.root.remove(object.root);
+                    this.Scene.currentScene.root.remove(object.root);
                 }
             }
-
-            this.physics.update(this.settings.tickRate, this.dynamicObjects, this.staticObjects);
 
             for (let bind of this.stepped) {
                 bind(this.settings.tickRate, this.clock);
             }
 
-            this.inputManager.update();
+            this.Physics.update(this.settings.tickRate, this.dynamicObjects, this.staticObjects);
+
+            /** AIMOD
+             * prompt: lets modify the recursive children for game class first before committing, don't forget the AIMOD tag
+             */
+            for (let object of this.dynamicObjects) {
+                this.stepObjectTree(object, this.settings.tickRate);
+            }
+
+            // USER
+            this.Input.update();
 
             this.accumulated -= this.settings.tickRate;
             this.clock += this.settings.tickRate;
         }
 
-        this.renderer.render(this.sceneManager.currentScene.root, this.camera.root)
+        this.Debug.update(delta, this);
+
+        this.renderer.render(this.Scene.currentScene.root, this.camera.root)
 
         this.animationFrameId = requestAnimationFrame((timestamp) => this.tick(timestamp));
 
     }
 
+    /** AIMOD
+     * prompt: lets modify the recursive children for game class first before committing, don't forget the AIMOD tag
+     */
+    stepObjectTree(obj, dt) {
+        if (!obj || obj.destroyed || !obj.enabled) {
+            return;
+        }
+
+        if (obj.stepped?.length > 0) {
+            for (let bind of obj.stepped) {
+                bind(obj, dt);
+            }
+        }
+
+        if (obj.children?.length > 0) {
+            for (let child of obj.children) {
+                this.stepObjectTree(child, dt);
+            }
+        }
+    }
+
+    // USER
     setState(state) {
         this.state = state;
     }
 
+    /** AIMOD
+     * prompt: migrate physics engine to Rapier3D (register bodies on addObject / addStaticObject)
+     */
     addObject(obj) {
         obj.setStatic(false);
-        this.dynamicObjects.push(obj); 
+        this.dynamicObjects.push(obj);
 
-        if (this.sceneManager.currentScene != null && obj.root?.isObject3D) {
-            this.sceneManager.currentScene.root.add(obj.root);
+        if (this.Scene.currentScene != null && obj.root?.isObject3D) {
+            this.Scene.currentScene.root.add(obj.root);
+        }
+
+        if (this.Physics.isReady) {
+            this.Physics.registerBody(obj);
         }
 
         for (let bind of obj.onSpawn) {
@@ -170,14 +244,20 @@ export default class Game {
         obj.setStatic(true);
         this.staticObjects.push(obj);
 
-        if (this.sceneManager.currentScene != null && obj.root?.isObject3D) {
-            this.sceneManager.currentScene.root.add(obj.root);
+        if (this.Scene.currentScene != null && obj.root?.isObject3D) {
+            this.Scene.currentScene.root.add(obj.root);
+        }
+
+        if (this.Physics.isReady) {
+            this.Physics.registerBody(obj);
         }
 
         for (let bind of obj.onSpawn) {
             bind(obj);
         }
     }
+
+    // USER
 
     bindToUpdate(func) {
         this.stepped.push(func);
