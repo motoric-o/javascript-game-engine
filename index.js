@@ -629,13 +629,17 @@ game.bindToUpdate((dt) => {
     }
 
     // 6. Position Orbit Camera around Player
-    const target = player.getPosition();
-    camera.root.position.set(
-        target.x + Math.sin(yaw) * Math.cos(pitch) * zoom,
-        target.y + Math.sin(pitch) * zoom + 1.8, // AIMOD: player origin is now at the feet (+1.0)
-        target.z + Math.cos(yaw) * Math.cos(pitch) * zoom
-    );
-    camera.lookAt(Vector3(target.x, target.y + 1.4, target.z));
+
+    if (!game.Cutscene.isPlaying) {
+        const target = player.getPosition();
+        camera.root.position.set(
+            target.x + Math.sin(yaw) * Math.cos(pitch) * zoom,
+            target.y + Math.sin(pitch) * zoom + 1.8, // AIMOD: player origin is now at the feet (+1.0)
+            target.z + Math.cos(yaw) * Math.cos(pitch) * zoom
+        );
+
+        camera.lookAt(Vector3(target.x, target.y + 1.4, target.z));
+    }
 });
 
 // ==================== PATHFINDING TEST SECTION ====================
@@ -758,6 +762,102 @@ game.bindToUpdate((dt) => {
     }
 });
 // ==================== END PATHFINDING TEST SECTION ====================
+
+// ==================== CUTSCENE TEST SECTION ====================
+/** AIGEN
+ * prompt: okay now I need a cutscene test, make it within the same index, at the bottom of it and make a comment dividing it into its own section. Also make the cutscene activate on button press instead
+ */
+const cutsceneBanner = new UIElement("cutsceneBanner", {
+    tag: "div",
+    text: "ASHEN ARENA — CUTSCENE",
+    interactive: false,
+    visible: false,
+    style: {
+        top: "52px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        padding: "10px 28px",
+        background: "rgba(0, 0, 0, 0.78)",
+        color: "#f8fafc",
+        fontFamily: "serif",
+        fontSize: "20px",
+        letterSpacing: "4px",
+        borderTop: "1px solid #94a3b8",
+        borderBottom: "1px solid #94a3b8"
+    }
+});
+
+const playCutsceneBtn = new UIElement("playCutsceneBtn", {
+    tag: "button",
+    text: "Play Cutscene",
+    interactive: true,
+    style: {
+        bottom: "14px",
+        right: "160px",
+        padding: "8px 14px",
+        background: "#1e293b",
+        color: "#e2e8f0",
+        fontFamily: "monospace",
+        fontSize: "12px",
+        border: "1px solid #475569",
+        borderRadius: "6px",
+        cursor: "pointer"
+    }
+})
+    .bindClick(() => {
+        if (game.Cutscene.isPlaying) {
+            game.Cutscene.skip();
+            return;
+        }
+
+        const camStart = camera.root.position.clone();
+        const lookTarget = Vector3(0, 1.0, -7);
+
+        game.Cutscene.play((tl) => {
+            cutsceneBanner.show();
+            playCutsceneBtn.setText("Skip Cutscene");
+
+            tl.to(camera.root.position, {
+                x: 6,
+                y: 4.5,
+                z: -1,
+                duration: 2.0,
+                ease: "power2.inOut",
+                onUpdate: () => camera.lookAt(lookTarget)
+            })
+                .to(camera.root.position, {
+                    x: -6,
+                    y: 3.0,
+                    z: -11,
+                    duration: 2.2,
+                    ease: "sine.inOut",
+                    onUpdate: () => camera.lookAt(lookTarget)
+                })
+                .to(camera.root.position, {
+                    x: camStart.x,
+                    y: camStart.y,
+                    z: camStart.z,
+                    duration: 1.5,
+                    ease: "power2.out",
+                    onUpdate: () => camera.lookAt(player.getPosition())
+                });
+        }, {
+            lockInput: true,
+            skippable: true,
+            onComplete: () => {
+                cutsceneBanner.hide();
+                playCutsceneBtn.setText("Play Cutscene");
+                console.log("[CutsceneManager] Cutscene finished!");
+            }
+        });
+    })
+    .bindHover((el) => el.setStyle("background", "#334155"))
+    .bindHoverEnd((el) => el.setStyle("background", "#1e293b"));
+
+game.UIManager
+    .addElement(cutsceneBanner)
+    .addElement(playCutsceneBtn);
+// ==================== END CUTSCENE TEST SECTION ====================
 
 game.Scene.addScene(scene);
 game.start();
