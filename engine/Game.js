@@ -11,7 +11,7 @@ import SaveManager from "./Core/SaveManager.js";
 // AIMOD: register AssetManager
 import AssetManager from "./Core/AssetManager.js";
 import AudioManager from "./Core/AudioManager.js";
-import CutSceneManager from "./Core/CutSceneManager.js";
+import CutsceneManager from "./Core/CutsceneManager.js";
 
 export default class Game {
     constructor(params) {
