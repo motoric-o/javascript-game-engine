@@ -19,12 +19,12 @@ export default class InputManager {
         this.contexts = ["gameplay"];
 
         /** AIGEN
-         * prompt: add virtual cursor tracking (default enabled with horizontal wrapping and optional virtualLock center-lock)
+         * prompt: refactor virtual cursor namings to cursor (default cursor with horizontal wrapping and cursorLocked center-lock)
          */
-        this.useVirtualCursor = true;
-        this.wrapVirtualCursor = true;
-        this.virtualLock = false;
-        this.virtualCursor = Vector2(
+        this.useCursor = true;
+        this.wrapCursor = true;
+        this.cursorLocked = false;
+        this.cursor = Vector2(
             (this.element?.clientWidth || window.innerWidth) / 2,
             (this.element?.clientHeight || window.innerHeight) / 2
         );
@@ -78,32 +78,32 @@ export default class InputManager {
         });
 
         /** AIMOD
-         * prompt: update virtual cursor on mousemove when pointer locked (with virtualLock center-lock, horizontal wrap & vertical clamp)
+         * prompt: update cursor on mousemove when pointer locked (with cursorLocked center-lock, horizontal wrap & vertical clamp)
          */
         this.element.addEventListener("mousemove", (event) => {
             if (this.isPointerLocked()) {
                 const w = this.element.clientWidth || window.innerWidth;
                 const h = this.element.clientHeight || window.innerHeight;
 
-                if (this.virtualLock) {
-                    this.virtualCursor.set(w / 2, h / 2);
+                if (this.cursorLocked) {
+                    this.cursor.set(w / 2, h / 2);
                 } else {
-                    let vx = this.virtualCursor.x + event.movementX;
-                    let vy = this.virtualCursor.y + event.movementY;
+                    let cx = this.cursor.x + event.movementX;
+                    let cy = this.cursor.y + event.movementY;
 
-                    if (this.wrapVirtualCursor && w > 0) {
-                        vx = ((vx % w) + w) % w;
+                    if (this.wrapCursor && w > 0) {
+                        cx = ((cx % w) + w) % w;
                     } else {
-                        vx = Math.max(0, Math.min(w, vx));
+                        cx = Math.max(0, Math.min(w, cx));
                     }
-                    vy = Math.max(0, Math.min(h, vy));
+                    cy = Math.max(0, Math.min(h, cy));
 
-                    this.virtualCursor.set(vx, vy);
+                    this.cursor.set(cx, cy);
                 }
             } else {
                 this.mousePosition.x = event.offsetX;
                 this.mousePosition.y = event.offsetY;
-                this.virtualCursor.set(event.offsetX, event.offsetY);
+                this.cursor.set(event.offsetX, event.offsetY);
             }
 
             this.mouseDelta.x += event.movementX;
@@ -111,10 +111,10 @@ export default class InputManager {
         })
 
         /** AIMOD
-         * prompt: auto-engage browser pointer lock on canvas click when useVirtualCursor is enabled
+         * prompt: auto-engage browser pointer lock on canvas click when useCursor is enabled
          */
         this.element.addEventListener("mousedown", (event) => {
-            if (this.useVirtualCursor && !this.isPointerLocked()) {
+            if (this.useCursor && !this.isPointerLocked()) {
                 this.lockPointer();
             }
             if (!this.mouseButtonsDown.includes(event.button)) {
@@ -194,24 +194,24 @@ export default class InputManager {
     }
 
     /** AIMOD
-     * prompt: return virtualCursor when useVirtualCursor && isPointerLocked(), and add virtual cursor helpers
+     * prompt: return cursor when useCursor && isPointerLocked(), and refactor virtual cursor helpers to cursor naming
      */
-    setUseVirtualCursor(enabled) {
-        this.useVirtualCursor = Boolean(enabled);
+    setUseCursor(enabled) {
+        this.useCursor = Boolean(enabled);
         return this;
     }
 
-    setWrapVirtualCursor(enabled) {
-        this.wrapVirtualCursor = Boolean(enabled);
+    setWrapCursor(enabled) {
+        this.wrapCursor = Boolean(enabled);
         return this;
     }
 
-    setVirtualLock(enabled) {
-        this.virtualLock = Boolean(enabled);
-        if (this.virtualLock) {
+    setCursorLocked(enabled) {
+        this.cursorLocked = Boolean(enabled);
+        if (this.cursorLocked) {
             const w = this.element?.clientWidth || window.innerWidth;
             const h = this.element?.clientHeight || window.innerHeight;
-            this.virtualCursor.set(w / 2, h / 2);
+            this.cursor.set(w / 2, h / 2);
         }
         return this;
     }
@@ -219,7 +219,7 @@ export default class InputManager {
     setCursorPosition(x, y) {
         const w = this.element?.clientWidth || window.innerWidth;
         const h = this.element?.clientHeight || window.innerHeight;
-        this.virtualCursor.set(
+        this.cursor.set(
             Math.max(0, Math.min(w, x)),
             Math.max(0, Math.min(h, y))
         );
@@ -227,8 +227,8 @@ export default class InputManager {
     }
 
     getMousePosition() {
-        if (this.useVirtualCursor && this.isPointerLocked()) {
-            return this.virtualCursor;
+        if (this.useCursor && this.isPointerLocked()) {
+            return this.cursor;
         }
         return this.mousePosition;
     }

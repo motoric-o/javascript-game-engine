@@ -10,16 +10,17 @@ export default class UIManager {
         this.parentContainer.appendChild(this.container);
 
         /** AIGEN
-         * prompt: create default virtual cursor UIElement stored inside UIManager
+         * prompt: create default cursor UIElement stored inside UIManager (refactored from virtualCursor to cursor)
          */
-        this.virtualCursor = this.createDefaultVirtualCursor();
+        this.cursorVisible = true;
+        this.cursor = this.createDefaultCursor();
     }
 
     /** AIGEN
-     * prompt: add virtual cursor lifecycle helpers (createDefaultVirtualCursor, getVirtualCursor, setVirtualCursor, updateVirtualCursor)
+     * prompt: add cursor lifecycle helpers (createDefaultCursor, getCursor, setCursor, setCursorVisible, updateCursor)
      */
-    createDefaultVirtualCursor() {
-        const cursor = new UIElement("virtual-cursor", {
+    createDefaultCursor() {
+        const cursor = new UIElement("cursor", {
             tag: "div",
             interactive: false,
             visible: false,
@@ -38,37 +39,45 @@ export default class UIManager {
         return cursor;
     }
 
-    getVirtualCursor() {
-        return this.virtualCursor;
+    getCursor() {
+        return this.cursor;
     }
 
-    setVirtualCursor(el) {
+    setCursor(el) {
         if (!(el instanceof UIElement)) {
-            console.error("ERROR: Virtual cursor must be a UIElement instance!");
+            console.error("ERROR: Cursor must be a UIElement instance!");
             return this;
         }
 
-        if (this.virtualCursor) {
-            this.virtualCursor.destroy();
+        if (this.cursor) {
+            this.cursor.destroy();
         }
 
         el.setInteractive(false);
         el.setStyle("pointerEvents", "none");
         el.mount(this.container);
-        this.virtualCursor = el;
+        this.cursor = el;
         return this;
     }
 
-    updateVirtualCursor(inputManager) {
-        if (!this.virtualCursor) {
+    setCursorVisible(visible) {
+        this.cursorVisible = Boolean(visible);
+        if (!this.cursorVisible && this.cursor) {
+            this.cursor.hide();
+        }
+        return this;
+    }
+
+    updateCursor(inputManager) {
+        if (!this.cursor) {
             return;
         }
 
-        if (inputManager?.useVirtualCursor && inputManager.isPointerLocked()) {
+        if (this.cursorVisible && inputManager?.useCursor && inputManager.isPointerLocked()) {
             const pos = inputManager.getMousePosition();
-            this.virtualCursor.show().setPosition(pos.x, pos.y);
+            this.cursor.show().setPosition(pos.x, pos.y);
         } else {
-            this.virtualCursor.hide();
+            this.cursor.hide();
         }
     }
 

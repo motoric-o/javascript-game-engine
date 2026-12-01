@@ -189,9 +189,9 @@ export default class Game {
         this.Debug.update(delta, this);
 
         /** AIMOD
-         * prompt: sync virtual cursor UIElement with InputManager every render frame
+         * prompt: sync cursor UIElement with InputManager every render frame
          */
-        this.UIManager.updateVirtualCursor(this.Input);
+        this.UIManager.updateCursor(this.Input);
 
         // USER
         this.renderer.render(this.Scene.currentScene.root, this.camera.root)

@@ -510,14 +510,15 @@ game.bindToUpdate((dt) => {
         }
     }
 
-    // 1. Virtual Lock toggle ('L' key: free virtual cursor vs center-locked camera orbit)
+    // 1. Cursor Lock toggle ('L' key: free cursor vs center-locked camera orbit)
     if (input.isKeyPressed("l")) {
-        input.setVirtualLock(!input.virtualLock);
-        console.log(`Virtual Lock ${input.virtualLock ? "ON (centered + free look)" : "OFF (free virtual cursor)"}`);
+        input.setCursorLocked(!input.cursorLocked);
+        game.UIManager.setCursorVisible(!game.UIManager.cursorVisible);
+        console.log(`Cursor Lock ${input.cursorLocked ? "ON (centered + free look)" : "OFF (free cursor)"}`);
     }
 
-    // 2. Camera Orbit via mouseDelta (when Virtual Lock is ON OR Right-Mouse held)
-    if (input.virtualLock || input.isMouseDown(2)) {
+    // 2. Camera Orbit via mouseDelta (when Cursor Lock is ON OR Right-Mouse held)
+    if (input.cursorLocked || input.isMouseDown(2)) {
         const delta = input.getMouseDelta();
         yaw -= delta.x * 0.004;
         pitch = clamp(pitch + delta.y * 0.004, 0.08, 1.35);
