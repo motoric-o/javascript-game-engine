@@ -188,6 +188,12 @@ export default class Game {
 
         this.Debug.update(delta, this);
 
+        /** AIMOD
+         * prompt: sync virtual cursor UIElement with InputManager every render frame
+         */
+        this.UIManager.updateVirtualCursor(this.Input);
+
+        // USER
         this.renderer.render(this.Scene.currentScene.root, this.camera.root)
 
         this.animationFrameId = requestAnimationFrame((timestamp) => this.tick(timestamp));
