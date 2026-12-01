@@ -510,19 +510,15 @@ game.bindToUpdate((dt) => {
         }
     }
 
-    // 1. Pointer Lock toggle ('L' key)
+    // 1. Cursor Lock toggle ('L' key: free cursor vs center-locked camera orbit)
     if (input.isKeyPressed("l")) {
-        if (input.isPointerLocked()) {
-            input.unlockPointer();
-            console.log("Pointer unlocked");
-        } else {
-            input.lockPointer();
-            console.log("Pointer locked (press L or Esc to unlock)");
-        }
+        input.setCursorLocked(!input.cursorLocked);
+        game.UIManager.setCursorVisible(!game.UIManager.cursorVisible);
+        console.log(`Cursor Lock ${input.cursorLocked ? "ON (centered + free look)" : "OFF (free cursor)"}`);
     }
 
-    // 2. Camera Orbit via mouseDelta
-    if (input.isPointerLocked() || input.isMouseDown(2)) {
+    // 2. Camera Orbit via mouseDelta (when Cursor Lock is ON OR Right-Mouse held)
+    if (input.cursorLocked || input.isMouseDown(2)) {
         const delta = input.getMouseDelta();
         yaw -= delta.x * 0.004;
         pitch = clamp(pitch + delta.y * 0.004, 0.08, 1.35);
@@ -600,7 +596,7 @@ game.bindToUpdate((dt) => {
 
     // 5. Left-Click camera.raycast() (kick crate via applyImpulse or spawn Debris)
     if (input.isMousePressed(0)) {
-        const ndc = input.isPointerLocked() ? new THREE.Vector2(0, 0) : input.getMouseNDC();
+        const ndc = input.getMouseNDC();
         const hit = camera.raycast(ndc, 80, player);
 
         if (hit && hit.object) {
