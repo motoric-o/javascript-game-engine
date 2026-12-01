@@ -1,0 +1,18 @@
+{
+  "app": "Procedural Terrains",
+  "version": 1,
+  "preset": "three",
+  "generatedAt": "2026-12-01T09:16:23.696Z",
+  "seed": 534948891,
+  "worldSizeMeters": 2560,
+  "heightRangeMeters": 570,
+  "coordinateSystem": "Y-up meters",
+  "files": {
+    "terrain.glb": "terrain-viewer/assets/terrain.glb",
+    "terrain.obj": "terrain-viewer/assets/terrain.obj",
+    "textures/terrain_color.png": "terrain-viewer/assets/terrain_color.png",
+    "textures/terrain_normal.png": "terrain-viewer/assets/terrain_normal.png",
+    "textures/terrain_heightmap.png": "terrain-viewer/assets/terrain_heightmap.png",
+    "textures/terrain_splat.png": "terrain-viewer/assets/terrain_splat.png"
+  }
+}

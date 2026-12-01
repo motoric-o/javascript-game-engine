@@ -17,6 +17,7 @@
   "scripts": {
     "dev": "vite",
     "dev:forest": "vite --open /forest.html",
+    "dev:terrain": "vite --open /terrain.html",
     "build": "vite build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
