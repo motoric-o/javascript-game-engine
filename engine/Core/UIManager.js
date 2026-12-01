@@ -8,7 +8,153 @@ export default class UIManager {
         this.elements = new Map();
 
         this.parentContainer.appendChild(this.container);
+
+        /** AIGEN
+         * prompt: create default cursor UIElement stored inside UIManager (refactored from virtualCursor to cursor)
+         */
+        this.cursorVisible = true;
+        this.cursor = this.createDefaultCursor();
+        this.hoveredNode = null;
+        this.pressedNode = null;
     }
+
+    /** AIGEN
+     * prompt: add cursor lifecycle helpers (createDefaultCursor, getCursor, setCursor, setCursorVisible, updateCursor)
+     */
+    createDefaultCursor() {
+        const cursor = new UIElement("cursor", {
+            tag: "div",
+            interactive: false,
+            visible: false,
+            style: {
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                border: "2px solid #ffffff",
+                boxShadow: "0 0 2px rgba(0, 0, 0, 0.85)",
+                transform: "translate(-50%, -50%)",
+                pointerEvents: "none",
+                zIndex: "9999"
+            }
+        });
+        cursor.mount(this.container);
+        return cursor;
+    }
+
+    getCursor() {
+        return this.cursor;
+    }
+
+    setCursor(el) {
+        if (!(el instanceof UIElement)) {
+            console.error("ERROR: Cursor must be a UIElement instance!");
+            return this;
+        }
+
+        if (this.cursor) {
+            this.cursor.destroy();
+        }
+
+        el.setInteractive(false);
+        el.setStyle("pointerEvents", "none");
+        el.mount(this.container);
+        this.cursor = el;
+        return this;
+    }
+
+    setCursorVisible(visible) {
+        this.cursorVisible = Boolean(visible);
+        if (!this.cursorVisible && this.cursor) {
+            this.cursor.hide();
+        }
+        return this;
+    }
+
+    updateCursor(inputManager) {
+        if (!this.cursor) {
+            return;
+        }
+
+        if (this.cursorVisible && inputManager?.useCursor && inputManager.isPointerLocked()) {
+            const pos = inputManager.getMousePosition();
+            this.cursor.show().setPosition(pos.x, pos.y);
+        } else {
+            this.cursor.hide();
+        }
+    }
+
+    /** AIGEN
+     * prompt: hit-test and dispatch synthetic hover (mouseenter/mouseleave) and click (mousedown/mouseup/click) events from cursor under pointer lock
+     */
+    getClientCursorPos(inputManager) {
+        const pos = inputManager.getMousePosition();
+        const rect = inputManager.element?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+        return {
+            clientX: rect.left + pos.x,
+            clientY: rect.top + pos.y
+        };
+    }
+
+    hitTestUI(clientX, clientY) {
+        const hit = document.elementFromPoint?.(clientX, clientY);
+        const target = hit?.closest?.(".ui");
+        if (!target || target === this.cursor?.root || !this.container.contains(target)) {
+            return null;
+        }
+        return target;
+    }
+
+    clearHover(clientX = 0, clientY = 0) {
+        if (this.hoveredNode) {
+            this.hoveredNode.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, clientX, clientY }));
+            this.hoveredNode = null;
+        }
+    }
+
+    isHoveringUI() {
+        return this.hoveredNode !== null;
+    }
+
+    updateCursorInteraction(inputManager) {
+        if (!inputManager?.useCursor || !inputManager.isPointerLocked() || inputManager.cursorLocked) {
+            this.clearHover();
+            this.pressedNode = null;
+            return;
+        }
+
+        const { clientX, clientY } = this.getClientCursorPos(inputManager);
+        const target = this.hitTestUI(clientX, clientY);
+
+        if (target !== this.hoveredNode) {
+            this.clearHover(clientX, clientY);
+            if (target) {
+                target.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false, clientX, clientY }));
+            }
+            this.hoveredNode = target;
+        }
+
+        if (inputManager.isMousePressed(0, "any")) {
+            if (target) {
+                this.pressedNode = target;
+                target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX, clientY, button: 0 }));
+                inputManager.consumeMousePress(0);
+            } else {
+                this.pressedNode = null;
+            }
+        }
+
+        if (inputManager.isMouseReleased(0, "any")) {
+            if (target) {
+                target.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, clientX, clientY, button: 0 }));
+                if (this.pressedNode === target) {
+                    target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX, clientY, button: 0 }));
+                }
+            }
+            this.pressedNode = null;
+        }
+    }
+
+    // USER
 
     addElement(el) {
         if (!(el instanceof UIElement)) {
@@ -31,6 +177,12 @@ export default class UIManager {
             return this;
         }
 
+        if (this.hoveredNode === el.root) {
+            this.hoveredNode = null;
+        }
+        if (this.pressedNode === el.root) {
+            this.pressedNode = null;
+        }
         el.destroy();
         this.elements.delete(el.name);
         return this;
@@ -57,6 +209,8 @@ export default class UIManager {
     }
 
     clear() {
+        this.hoveredNode = null;
+        this.pressedNode = null;
         for (const el of this.elements.values()) {
             el.destroy();
         }
