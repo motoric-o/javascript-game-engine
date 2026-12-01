@@ -18,6 +18,18 @@ export default class InputManager {
 
         this.contexts = ["gameplay"];
 
+        /** AIGEN
+         * prompt: refactor virtual cursor namings to cursor (default cursor with horizontal wrapping and cursorLocked center-lock)
+         */
+        this.useCursor = true;
+        this.wrapCursor = true;
+        this.cursorLocked = false;
+        this.cursor = Vector2(
+            (this.element?.clientWidth || window.innerWidth) / 2,
+            (this.element?.clientHeight || window.innerHeight) / 2
+        );
+
+        // USER
         this.attachListeners();
     }
 
@@ -65,15 +77,46 @@ export default class InputManager {
             }
         });
 
+        /** AIMOD
+         * prompt: update cursor on mousemove when pointer locked (with cursorLocked center-lock, horizontal wrap & vertical clamp)
+         */
         this.element.addEventListener("mousemove", (event) => {
-            this.mousePosition.x = event.offsetX;
-            this.mousePosition.y = event.offsetY;
+            if (this.isPointerLocked()) {
+                const w = this.element.clientWidth || window.innerWidth;
+                const h = this.element.clientHeight || window.innerHeight;
+
+                if (this.cursorLocked) {
+                    this.cursor.set(w / 2, h / 2);
+                } else {
+                    let cx = this.cursor.x + event.movementX;
+                    let cy = this.cursor.y + event.movementY;
+
+                    if (this.wrapCursor && w > 0) {
+                        cx = ((cx % w) + w) % w;
+                    } else {
+                        cx = Math.max(0, Math.min(w, cx));
+                    }
+                    cy = Math.max(0, Math.min(h, cy));
+
+                    this.cursor.set(cx, cy);
+                }
+            } else {
+                this.mousePosition.x = event.offsetX;
+                this.mousePosition.y = event.offsetY;
+                this.cursor.set(event.offsetX, event.offsetY);
+            }
 
             this.mouseDelta.x += event.movementX;
             this.mouseDelta.y += event.movementY;
         })
 
+        /** AIMOD
+         * prompt: auto-engage browser pointer lock on canvas click when useCursor is enabled
+         */
         this.element.addEventListener("mousedown", (event) => {
+            if (this.useCursor && !this.isPointerLocked()) {
+                this.lockPointer();
+            }
             if (!this.mouseButtonsDown.includes(event.button)) {
                 this.mouseButtonsPressed.push(event.button);
                 this.mouseButtonsDown.push(event.button);
@@ -143,6 +186,17 @@ export default class InputManager {
         return this.mouseButtonsPressed.includes(button);
     }
 
+    /** AIGEN
+     * prompt: consume mouse press so UI clicks don't bleed through into gameplay
+     */
+    consumeMousePress(button) {
+        const idx = this.mouseButtonsPressed.indexOf(button);
+        if (idx !== -1) {
+            this.mouseButtonsPressed.splice(idx, 1);
+        }
+    }
+
+    // USER
     isMouseReleased(button, context = "gameplay") {
         if (!this.isActiveContext(context)) {
             return false;
@@ -150,7 +204,43 @@ export default class InputManager {
         return this.mouseButtonReleased.includes(button);
     }
 
+    /** AIMOD
+     * prompt: return cursor when useCursor && isPointerLocked(), and refactor virtual cursor helpers to cursor naming
+     */
+    setUseCursor(enabled) {
+        this.useCursor = Boolean(enabled);
+        return this;
+    }
+
+    setWrapCursor(enabled) {
+        this.wrapCursor = Boolean(enabled);
+        return this;
+    }
+
+    setCursorLocked(enabled) {
+        this.cursorLocked = Boolean(enabled);
+        if (this.cursorLocked) {
+            const w = this.element?.clientWidth || window.innerWidth;
+            const h = this.element?.clientHeight || window.innerHeight;
+            this.cursor.set(w / 2, h / 2);
+        }
+        return this;
+    }
+
+    setCursorPosition(x, y) {
+        const w = this.element?.clientWidth || window.innerWidth;
+        const h = this.element?.clientHeight || window.innerHeight;
+        this.cursor.set(
+            Math.max(0, Math.min(w, x)),
+            Math.max(0, Math.min(h, y))
+        );
+        return this;
+    }
+
     getMousePosition() {
+        if (this.useCursor && this.isPointerLocked()) {
+            return this.cursor;
+        }
         return this.mousePosition;
     }
 
@@ -168,10 +258,14 @@ export default class InputManager {
         return this.wheelDelta;
     }
 
+    /** AIMOD
+     * prompt: suppress uncaught promise rejections on rapid pointer lock/unlock
+     */
     lockPointer() {
-        this.element.requestPointerLock();
+        Promise.resolve(this.element.requestPointerLock?.()).catch(() => {});
     }
 
+    // USER
     unlockPointer() {
         document.exitPointerLock();
     }
@@ -180,7 +274,11 @@ export default class InputManager {
         return document.pointerLockElement == this.element;
     }
 
+    /** AIMOD
+     * prompt: compute NDC from getMousePosition() so virtual cursor works with raycasts
+     */
     getMouseNDC() {
-        return Vector2(((2 * this.mousePosition.x) / this.element.clientWidth) - 1, -((2 * this.mousePosition.y) / this.element.clientHeight) + 1);
+        const pos = this.getMousePosition();
+        return Vector2(((2 * pos.x) / this.element.clientWidth) - 1, -((2 * pos.y) / this.element.clientHeight) + 1);
     }
 }

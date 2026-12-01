@@ -166,6 +166,12 @@ export default class Game {
                 }
             }
 
+            /** AIMOD
+             * prompt: dispatch synthetic UI hover/click events from cursor before stepped gameplay callbacks
+             */
+            this.UIManager.updateCursorInteraction(this.Input);
+
+            // USER
             for (let bind of this.stepped) {
                 bind(this.settings.tickRate, this.clock);
             }
@@ -188,6 +194,12 @@ export default class Game {
 
         this.Debug.update(delta, this);
 
+        /** AIMOD
+         * prompt: sync cursor UIElement with InputManager every render frame
+         */
+        this.UIManager.updateCursor(this.Input);
+
+        // USER
         this.renderer.render(this.Scene.currentScene.root, this.camera.root)
 
         this.animationFrameId = requestAnimationFrame((timestamp) => this.tick(timestamp));
