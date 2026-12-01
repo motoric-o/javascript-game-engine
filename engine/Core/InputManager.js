@@ -186,6 +186,17 @@ export default class InputManager {
         return this.mouseButtonsPressed.includes(button);
     }
 
+    /** AIGEN
+     * prompt: consume mouse press so UI clicks don't bleed through into gameplay
+     */
+    consumeMousePress(button) {
+        const idx = this.mouseButtonsPressed.indexOf(button);
+        if (idx !== -1) {
+            this.mouseButtonsPressed.splice(idx, 1);
+        }
+    }
+
+    // USER
     isMouseReleased(button, context = "gameplay") {
         if (!this.isActiveContext(context)) {
             return false;

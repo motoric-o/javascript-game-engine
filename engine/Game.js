@@ -166,6 +166,12 @@ export default class Game {
                 }
             }
 
+            /** AIMOD
+             * prompt: dispatch synthetic UI hover/click events from cursor before stepped gameplay callbacks
+             */
+            this.UIManager.updateCursorInteraction(this.Input);
+
+            // USER
             for (let bind of this.stepped) {
                 bind(this.settings.tickRate, this.clock);
             }
