@@ -38,6 +38,11 @@ export default class Game {
 
             savePrefix: "game_",
 
+            /** AIMOD
+             * prompt: add inputMode setting ('kbm' | 'controller')
+             */
+            inputMode: "kbm",
+
             debug: false
         }
 
@@ -52,7 +57,10 @@ export default class Game {
         this.settings.container.appendChild(this.renderer.domElement);
 
         this.Scene = new SceneManager();
-        this.Input = new InputManager(this.renderer.domElement);
+        /** AIMOD
+         * prompt: pass inputMode setting to InputManager
+         */
+        this.Input = new InputManager(this.renderer.domElement, this.settings.inputMode);
         this.Physics = new Physics();
         this.Event = new EventManager();
         this.Debug = new DebugManager(this.settings.debug);
@@ -180,6 +188,12 @@ export default class Game {
             this.UIManager.updateCursorInteraction(this.Input);
 
             // USER
+            /** AIMOD
+             * prompt: poll gamepads and dispatch action events at the start of each fixed tick
+             */
+            this.Input.pollGamepads();
+            this.Input.dispatchActionEvents();
+
             for (let bind of this.stepped) {
                 bind(this.settings.tickRate, this.clock);
             }
