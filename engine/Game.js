@@ -12,6 +12,10 @@ import SaveManager from "./Core/SaveManager.js";
 import AssetManager from "./Core/AssetManager.js";
 import AudioManager from "./Core/AudioManager.js";
 import CutsceneManager from "./Core/CutsceneManager.js";
+/** AIMOD
+ * prompt: wire RenderManager into Game.js
+ */
+import RenderManager from "./Core/RenderManager.js";
 
 export default class Game {
     constructor(params) {
@@ -57,6 +61,10 @@ export default class Game {
         this.Assets = new AssetManager(); // AIMOD: register AssetManager
         this.Audio = new AudioManager();
         this.Cutscene = new CutsceneManager(this);
+        /** AIMOD
+         * prompt: wire RenderManager into Game.js
+         */
+        this.Render = new RenderManager(this.renderer, this.settings);
         this.camera = null;
         
         this.clock = 0;
@@ -200,7 +208,10 @@ export default class Game {
         this.UIManager.updateCursor(this.Input);
 
         // USER
-        this.renderer.render(this.Scene.currentScene.root, this.camera.root)
+        /** AIMOD
+         * prompt: render via RenderManager
+         */
+        this.Render.render(this.Scene.currentScene.root, this.camera.root, delta);
 
         this.animationFrameId = requestAnimationFrame((timestamp) => this.tick(timestamp));
 
@@ -295,6 +306,10 @@ export default class Game {
         this.settings.height = height;
 
         this.renderer.setSize(this.settings.width, this.settings.height);
+        /** AIMOD
+         * prompt: resize RenderManager composer and resolution uniforms
+         */
+        this.Render.setSize(this.settings.width, this.settings.height);
         this.camera?.onResize(width, height);
     }
 }

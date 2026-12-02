@@ -18,6 +18,11 @@ import CharacterController from "./engine/GameObjects/Physics/CharacterControlle
 import Debris from "./engine/GameObjects/3D/Debris.js";
 import ParticleEmitter from "./engine/GameObjects/3D/Particle.js";
 import UIElement from "./engine/GameObjects/UI/UIElement.js";
+/** AIGEN
+ * prompt: import ShaderLibrary and gsap for the post-processing & shaders test section
+ */
+import ShaderLibrary from "./engine/Rendering/ShaderLibrary.js";
+import gsap from "gsap";
 import Navigation from "./engine/Core/Navigation.js";
 import NavAgent from "./engine/GameObjects/AI/NavAgent.js";
 import { Vector3, clamp } from "./engine/Util/Math.js";
@@ -854,6 +859,112 @@ game.UIManager
     .addElement(cutsceneBanner)
     .addElement(playCutsceneBtn);
 // ==================== END CUTSCENE TEST SECTION ====================
+
+// ==================== POST-PROCESSING & SHADERS TEST SECTION ====================
+/** AIGEN
+ * prompt: write a sectioned test in index.js for post-processing (RenderManager) and custom shaders (ShaderLibrary)
+ */
+let soulsPresetOn = false;
+
+// 1. Animated Water Pool (ShaderLibrary.water)
+const waterGeo = new THREE.PlaneGeometry(10, 10, 48, 48);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMesh = new THREE.Mesh(waterGeo, ShaderLibrary.water(game.Render));
+waterMesh.position.set(-10, 0.08, 2);
+scene.root.add(waterMesh);
+
+// 2. Rim-Lit & Dissolvable Target Pillar (ShaderLibrary.rimLight + ShaderLibrary.dissolve)
+const rimPillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6, 0.6, 2.2, 24),
+    ShaderLibrary.rimLight(game.Render, { color: 0x334155, rimColor: 0x38bdf8, rimIntensity: 1.8 })
+);
+rimPillar.position.set(-10, 1.1, -4);
+scene.root.add(rimPillar);
+
+const dissolveMat = ShaderLibrary.dissolve(game.Render, { color: 0x64748b, edgeColor: 0xff6a00 });
+const dissolveCube = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), dissolveMat);
+dissolveCube.position.set(-7, 0.7, -4);
+scene.root.add(dissolveCube);
+
+// 3. Custom Fullscreen Damage Flash Effect (pmndrs Effect)
+const damageFlashEffect = game.Render.addCustomEffect("damageFlash", {
+    uniforms: { uIntensity: 0 },
+    fragmentShader: /* glsl */`
+        uniform float uIntensity;
+        void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+            outputColor = mix(inputColor, vec4(0.65, 0.0, 0.0, 1.0), uIntensity * 0.45);
+        }
+    `
+});
+game.Render.setEffectEnabled("damageFlash", false);
+
+// 4. UI Button to toggle "souls" Post-Processing Preset (Bloom + Vignette + ACES + SMAA)
+const postProcessBtn = new UIElement("postProcessBtn", {
+    tag: "button",
+    text: "PostFX: OFF (P)",
+    interactive: true,
+    style: {
+        top: "54px",
+        right: "16px",
+        padding: "8px 14px",
+        background: "#1e293b",
+        color: "#f8fafc",
+        border: "1px solid #475569",
+        borderRadius: "6px",
+        fontFamily: "sans-serif",
+        fontSize: "13px",
+        cursor: "pointer"
+    }
+})
+    .bindClick(() => toggleSoulsPreset())
+    .bindHover((el) => el.setStyle("background", "#334155"))
+    .bindHoverEnd((el) => el.setStyle("background", "#1e293b"));
+
+game.UIManager.addElement(postProcessBtn);
+
+function toggleSoulsPreset() {
+    soulsPresetOn = !soulsPresetOn;
+    if (soulsPresetOn) {
+        game.Render.usePreset("souls");
+        postProcessBtn.setText("PostFX: SOULS (P)");
+        console.log("[RenderManager] Enabled 'souls' preset (Bloom + Vignette + ACES + SMAA)");
+    } else {
+        for (const name of ["bloom", "vignette", "toneMapping", "smaa"]) {
+            game.Render.removeEffect(name);
+        }
+        postProcessBtn.setText("PostFX: OFF (P)");
+        console.log("[RenderManager] Disabled post-processing (direct render bypass)");
+    }
+}
+
+game.bindToUpdate(() => {
+    if (game.Input.isKeyPressed("p")) {
+        toggleSoulsPreset();
+    }
+
+    // Press 'G' to pulse Damage Flash + Dissolve Cube
+    if (game.Input.isKeyPressed("g")) {
+        game.Render.setEffectEnabled("damageFlash", true);
+        const flashUniform = damageFlashEffect.uniforms.get("uIntensity");
+        flashUniform.value = 1.0;
+        gsap.to(flashUniform, {
+            value: 0.0,
+            duration: 0.6,
+            ease: "power2.out",
+            onComplete: () => game.Render.setEffectEnabled("damageFlash", false)
+        });
+
+        dissolveMat.uniforms.uProgress.value = 0.0;
+        gsap.to(dissolveMat.uniforms.uProgress, {
+            value: 1.0,
+            duration: 1.4,
+            yoyo: true,
+            repeat: 1,
+            ease: "power1.inOut"
+        });
+    }
+});
+// ==================== END POST-PROCESSING & SHADERS TEST SECTION ====================
 
 game.Scene.addScene(scene);
 game.start();
