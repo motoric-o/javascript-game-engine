@@ -1,0 +1,12 @@
+{
+  "name": "Knight",
+  "base": "Sword And Shield Walk.fbx",
+  "clips": {
+    "Walk": "Sword And Shield Walk.fbx",
+    "Slash": "Sword And Shield Slash.fbx",
+    "Roll": "Sprinting Forward Roll.fbx"
+  },
+  "texture": "Handle1_diff.png",
+  "height": 1.8,
+  "idle": { "from": "Slash", "frame": 1 }
+}
