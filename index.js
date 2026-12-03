@@ -207,6 +207,21 @@ const player = await spawnCharacter("/models/Knight/Knight.glb", 1.8);
 player.setPosition(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
 player.play("Idle");
 
+/** AIGEN
+ * prompt: give the Knight a sword and shield from the Dungeon pack using attachToBone
+ */
+// Mixamo hands: the right hand's -Z points along the blade, the left hand's +X faces out of the shield.
+const playerSword = player.attachToBone("mixamorig:RightHand", await game.Assets.instantiate("/models/Dungeon/weapon-sword.glb"), {
+    position: [0, 0.07, -0.1],
+    rotation: [-Math.PI / 2, 0, 0],
+    scale: 2.2
+});
+const playerShield = player.attachToBone("mixamorig:LeftHand", await game.Assets.instantiate("/models/Dungeon/shield-round.glb"), {
+    position: [0.08, 0.06, 0],
+    rotation: [-Math.PI / 2, Math.PI / 2, 0],
+    scale: 2
+});
+
 const playerCC = new CharacterController("PlayerCC")
     .setOffset(0.02)
     .setMaxSlopeClimbAngle(45 * Math.PI / 180)
