@@ -208,9 +208,24 @@ async function spawnCharacter(url, height, radius = 0.4) {
 }
 
 const PLAYER_SPAWN = Vector3(0, 0.2, 4);
-const player = await spawnCharacter("/models/Warrior.gltf", 1.8);
+const player = await spawnCharacter("/models/Knight/Knight.glb", 1.8);
 player.setPosition(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
 player.play("Idle");
+
+/** AIGEN
+ * prompt: give the Knight a sword and shield from the Dungeon pack using attachToBone
+ */
+// Mixamo hands: the right hand's -Z points along the blade, the left hand's +X faces out of the shield.
+const playerSword = player.attachToBone("mixamorig:RightHand", await game.Assets.instantiate("/models/Dungeon/weapon-sword.glb"), {
+    position: [0, 0.07, -0.1],
+    rotation: [-Math.PI / 2, 0, 0],
+    scale: 2.2
+});
+const playerShield = player.attachToBone("mixamorig:LeftHand", await game.Assets.instantiate("/models/Dungeon/shield-round.glb"), {
+    position: [0.08, 0.06, 0],
+    rotation: [-Math.PI / 2, Math.PI / 2, 0],
+    scale: 2
+});
 
 const playerCC = new CharacterController("PlayerCC")
     .setOffset(0.02)
@@ -222,6 +237,39 @@ const playerCC = new CharacterController("PlayerCC")
 
 player.addChild(playerCC);
 scene.addObject(player);
+
+const goblin = await spawnCharacter("/models/Goblin/Goblin.glb", 1.5);
+const goblinCC = new CharacterController("GoblinCC")
+    .setOffset(0.02)
+    .setMaxSlopeClimbAngle(45 * Math.PI / 180)
+    .setMinSlopeSlideAngle(30 * Math.PI / 180)
+    .setAutoStep(0.4, 0.25, true)
+    .setSnapToGround(0.35)
+    .setApplyImpulsesToDynamicBodies(true);
+
+goblin.addChild(goblinCC);
+scene.addObject(goblin);
+goblin.setPosition(2.5, 0.2, 4);
+
+// Goblin loops: Idle once, then Slash once, forever
+const goblinCycle = () => goblin.playOnce("Idle", 0.2, () => goblin.playOnce("SwordAndShieldSlash", 0.2, goblinCycle));
+goblinCycle();
+
+const knight2 = await spawnCharacter("/models/Knight2/Knight2.glb", 1.8);
+knight2.addChild(new CharacterController("Knight2CC")
+    .setOffset(0.02)
+    .setAutoStep(0.4, 0.25, true)
+    .setSnapToGround(0.35));
+knight2.setPosition(-2.5, 0.2, 4);
+scene.addObject(knight2);
+
+// Knight2 loops: CrouchedWalking once, then PunchCombo once, forever
+const knight2Cycle = () => knight2.playOnce("CrouchedWalking", 0.2, () => knight2.playOnce("PunchCombo", 0.2, knight2Cycle));
+knight2Cycle();
+
+
+
+
 
 /** AIGEN
  * prompt: add more scenarios in the scene to test followTarget persistent trail
@@ -414,7 +462,7 @@ let playerHitTimer = -1;
 function startPlayerAttack() {
     playerAttacking = true;
     playerHitTimer = PLAYER_HIT_DELAY;
-    player.playOnce("Sword_Attack", 0.1, () => {
+    player.playOnce("Slash", 0.1, () => {
         playerAttacking = false;
     });
 }
@@ -565,7 +613,7 @@ game.bindToUpdate((dt) => {
         if (canAct && input.isKeyPressed("f")) {
             startPlayerAttack();
         } else if (canAct) {
-            player.play(isMoving ? "Run" : "Idle");
+            player.play(isMoving ? "Walk" : "Idle");
         }
 
         if (playerHitTimer > 0) {
@@ -760,6 +808,10 @@ game.bindToUpdate((dt) => {
                 hitPlayer();
             }
         }
+
+        
+
+        
     }
 });
 // ==================== END PATHFINDING TEST SECTION ====================
