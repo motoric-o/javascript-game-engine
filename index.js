@@ -282,6 +282,18 @@ scene.addObject(knight2);
 const knight2Cycle = () => knight2.playOnce("CrouchedWalking", 0.2, () => knight2.playOnce("PunchCombo", 0.2, knight2Cycle));
 knight2Cycle();
 
+/** AIGEN
+ * prompt: load TestKnight as a statue object to the left of knight2
+ */
+const testKnight = await spawnCharacter("/models/TestKnight/Orin-attack1.glb", 1.8);
+testKnight.addChild(new CharacterController("TestKnightCC")
+    .setOffset(0.02)
+    .setAutoStep(0.4, 0.25, true)
+    .setSnapToGround(0.35));
+testKnight.setPosition(-4.5, 0.2, 4);
+scene.addObject(testKnight);
+testKnight.play("Animation");
+
 
 
 
@@ -1060,3 +1072,4 @@ game.bindToUpdate(() => {
 
 game.Scene.addScene(scene);
 game.start();
+console.log("TestKnight animations:", testKnight.getAnimationNames());
