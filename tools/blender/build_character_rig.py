@@ -388,6 +388,56 @@ def inspect_glb_json(glb_path):
     log(f"GLB_CHECK rigid_nodes={len(rigid_nodes)} {rigid_nodes} | blend_materials={len(blend_mats)} {blend_mats}")
 
 
+def rest_poses_match(arm, other, tol=1e-4):
+    for b in arm.data.bones:
+        ob = other.data.bones.get(b.name)
+        if not ob:
+            continue
+        for i in range(4):
+            for j in range(4):
+                if abs(b.matrix_local[i][j] - ob.matrix_local[i][j]) > tol:
+                    return False
+    return True
+
+
+def retarget_action_to_arm(arm, other, src_act):
+    """Bake src_act from `other` onto `arm` via COPY_TRANSFORMS when rest poses differ."""
+    scene = bpy.context.scene
+    if arm.animation_data is None:
+        arm.animation_data_create()
+    if other.animation_data is None:
+        other.animation_data_create()
+    other.animation_data.action = src_act
+
+    f0, f1 = int(src_act.frame_range[0]), int(src_act.frame_range[1])
+    for pb in arm.pose.bones:
+        if pb.name in other.pose.bones:
+            con = pb.constraints.new('COPY_TRANSFORMS')
+            con.target = other
+            con.subtarget = pb.name
+            con.target_space = 'POSE'
+            con.owner_space = 'POSE'
+
+    bpy.ops.object.select_all(action='DESELECT')
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    arm.animation_data.action = None
+    bpy.ops.nla.bake(
+        frame_start=f0,
+        frame_end=f1,
+        step=1,
+        only_selected=False,
+        visual_keying=True,
+        clear_constraints=True,
+        use_current_action=False,
+        bake_types={'POSE'},
+    )
+    baked = arm.animation_data.action
+    arm.animation_data.action = None
+    other.animation_data.action = None
+    return baked
+
+
 def build():
     cfg = load_config()
     log("config", json.dumps(cfg))
@@ -418,6 +468,9 @@ def build():
             missing = bone_names - {b.name for b in other.data.bones}
             if missing:
                 log(f"WARNING: {fname} skeleton is missing {len(missing)} bones, e.g. {sorted(missing)[:3]}")
+            if act is not None and not rest_poses_match(arm, other):
+                log(f"retargeting {clip!r} ({fname}) to match base rest pose")
+                act = retarget_action_to_arm(arm, other, act)
             if other.animation_data:
                 other.animation_data.action = None
             for o in objs:

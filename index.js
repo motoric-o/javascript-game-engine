@@ -209,7 +209,7 @@ async function spawnCharacter(url, height, radius = 0.4) {
 }
 
 const PLAYER_SPAWN = Vector3(0, 0.2, 4);
-const player = await spawnCharacter("/models/Knight3/Knight3.glb", 1.8);
+const player = await spawnCharacter("/models/TestKnight/TestKnight.glb", 1.8);
 player.setPosition(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
 player.play("Idle");
 
@@ -283,16 +283,20 @@ const knight2Cycle = () => knight2.playOnce("CrouchedWalking", 0.2, () => knight
 knight2Cycle();
 
 /** AIGEN
- * prompt: load TestKnight as a statue object to the left of knight2
+ * prompt: load Bandit test rig to the left of knight2
  */
-const testKnight = await spawnCharacter("/models/TestKnight/TestKnight.glb", 1.8);
-testKnight.addChild(new CharacterController("TestKnightCC")
+const bandit = await spawnCharacter("/models/Bandit/Bandit.glb", 1.8);
+bandit.addChild(new CharacterController("BanditCC")
     .setOffset(0.02)
     .setAutoStep(0.4, 0.25, true)
     .setSnapToGround(0.35));
-testKnight.setPosition(-4.5, 0.2, 4);
-scene.addObject(testKnight);
-testKnight.play("OrinAttack1");
+bandit.setPosition(-4.5, 0.2, 4);
+scene.addObject(bandit);
+if (bandit.hasAnimation("Jog")) {
+    bandit.play("Jog");
+} else if (bandit.getAnimationNames().length > 0) {
+    bandit.play(bandit.getAnimationNames()[0]);
+}
 
 
 
