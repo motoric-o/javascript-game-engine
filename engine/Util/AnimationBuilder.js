@@ -6,13 +6,13 @@ import {
     AnimationUtils,
     Euler,
     MathUtils,
+    PropertyBinding,
     Quaternion,
     QuaternionKeyframeTrack,
     Vector3,
     VectorKeyframeTrack,
 } from "three";
 
-const BONE_SANITIZE_REGEX = /[:\[\]./]/g;
 const TRACK_PROP_REGEX = /\.(quaternion|position|scale)$/;
 
 export const R15_MASKS = Object.freeze({
@@ -41,8 +41,16 @@ export const R15_MASKS = Object.freeze({
     HEAD: ["Head"],
 });
 
+export const BONE_ALIASES = Object.freeze({
+    rightHand: ["RightHand", "hand_r", "mixamorig:RightHand"],
+    leftHand: ["LeftHand", "hand_l", "mixamorig:LeftHand"],
+    head: ["Head", "head", "mixamorig:Head"],
+    upperTorso: ["UpperTorso", "spine_03", "mixamorig:Spine2"],
+    lowerTorso: ["LowerTorso", "pelvis", "mixamorig:Hips"],
+});
+
 function sanitizeBoneName(name) {
-    return name.replace(BONE_SANITIZE_REGEX, "");
+    return PropertyBinding.sanitizeNodeName(name);
 }
 
 function resolveBone(root, boneName) {
@@ -186,8 +194,23 @@ export function makePoseClip(name, boneKeyframes, options = {}) {
  * @param {{ exclude?: boolean }} [options]
  * @returns {AnimationClip}
  */
-export function filterClipByBones(clip, boneNames, newName = null, { exclude = false } = {}) {
+export function filterClipByBones(
+    clip,
+    boneNames,
+    newName = null,
+    { exclude = false, root = null, includeDescendants = false } = {}
+) {
     const normalizedSet = new Set(boneNames.map(sanitizeBoneName));
+
+    if (includeDescendants && root) {
+        for (const name of boneNames) {
+            const bone = resolveBone(root, name);
+            if (!bone) continue;
+            bone.traverse((child) => {
+                if (child.isBone) normalizedSet.add(sanitizeBoneName(child.name));
+            });
+        }
+    }
 
     const filteredTracks = clip.tracks.filter((track) => {
         const nodePath = track.name.replace(TRACK_PROP_REGEX, "");

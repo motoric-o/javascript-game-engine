@@ -5,6 +5,7 @@ import {
     LoopOnce,
     LoopRepeat,
     NormalAnimationBlendMode,
+    PropertyBinding,
 } from "three";
 import PhysicalObject from "./PhysicalObject.js";
 import { filterClipByBones } from "../../Util/AnimationBuilder.js";
@@ -106,7 +107,10 @@ export default class ModelObject extends PhysicalObject {
             );
             return this;
         }
-        const maskedClip = filterClipByBones(sourceAction.getClip(), boneNames, newName, options);
+        const maskedClip = filterClipByBones(sourceAction.getClip(), boneNames, newName, {
+            ...options,
+            root: options.root ?? this.root,
+        });
         return this.addAnimation(maskedClip);
     }
 
@@ -208,15 +212,26 @@ export default class ModelObject extends PhysicalObject {
     /** AIGEN
      * prompt: add an attachToBone helper so weapons/shields can be held in a character's hand and follow its animations
      */
-    // Find a bone (or any node) by name. Mixamo names work with or without the ":" (three.js strips it on load).
+    // Find a bone (or any node) by its authoring name; matches GLTFLoader's sanitized names.
     getBone(name) {
-        return this.root.getObjectByName(name) ?? this.root.getObjectByName(name.replace(/[:\[\]./]/g, ""));
+        return this.root.getObjectByName(name) ?? this.root.getObjectByName(PropertyBinding.sanitizeNodeName(name));
+    }
+
+    // Return the first matching bone name from a list of candidates, or null.
+    findBone(candidates) {
+        const list = Array.isArray(candidates) ? candidates : [candidates];
+        for (const name of list) {
+            const bone = this.getBone(name);
+            if (bone) return bone.name;
+        }
+        return null;
     }
 
     // Parent `object` (e.g. game.Assets.instantiate("/models/sword.glb")) to a bone, offset in the bone's local space.
     // position: [x, y, z] metres, rotation: [x, y, z] radians (Euler XYZ), scale: number or [x, y, z].
     attachToBone(boneName, object, { position = [0, 0, 0], rotation = [0, 0, 0], scale = 1 } = {}) {
-        const bone = this.getBone(boneName);
+        const resolvedName = Array.isArray(boneName) ? this.findBone(boneName) : boneName;
+        const bone = resolvedName ? this.getBone(resolvedName) : null;
         if (!bone) {
             const bones = [];
             this.root.traverse((child) => child.isBone && bones.push(child.name));
