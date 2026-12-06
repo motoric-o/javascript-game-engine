@@ -489,6 +489,8 @@ const PLAYER_ATTACK_RANGE = 2.2;
 const PLAYER_HIT_DELAY = 0.35; // seconds into the swing when the hit lands
 let playerAttacking = false;
 let playerRolling = false;
+let rollMoveTimer = 0;
+let rollDir = Vector3(0, 0, 1);
 let playerHitTimer = -1;
 
 function startPlayerAttack() {
@@ -499,8 +501,16 @@ function startPlayerAttack() {
     });
 }
 
-function startPlayerRoll() {
+function startPlayerRoll(dir) {
     playerRolling = true;
+    rollMoveTimer = 0.55;
+    if (dir && dir.lengthSq() > 0) {
+        rollDir.copy(dir).normalize();
+        player.setRotation(0, Math.atan2(rollDir.x, rollDir.z), 0);
+    } else {
+        const yaw = player.root.rotation.y;
+        rollDir.set(Math.sin(yaw), 0, Math.cos(yaw));
+    }
     player.stopAllOverlays(0.08);
     player.playOnce("Roll", 0.08, () => {
         playerRolling = false;
@@ -560,7 +570,8 @@ console.log(
     "[Rapier3D + EventManager + Environment + DebugManager Test Controls]\n" +
     "  WASD         : Move capsule (custom CharacterController physics)\n" +
     "  Shift        : Sprint\n" +
-    "  Space        : Roll (Knight3 Roll clip)\n" +
+    "  Space        : Roll (TestKnight Roll clip)\n" +
+    "  Ctrl         : Jump (uses playerCC.grounded)\n" +
     "  B (Hold)     : Block (tests Block_Upper overlay + Walk_Lower)\n" +
     "  Right-Drag   : Orbit camera\n" +
     "  L            : Toggle Pointer Lock\n" +
@@ -646,10 +657,10 @@ game.bindToUpdate((dt) => {
             moveDir.normalize().multiplyScalar(speed);
             // AIGEN: turn the Warrior to face where it walks (model faces +Z)
             player.setRotation(0, Math.atan2(moveDir.x, moveDir.z), 0);
-        } else if (playerRolling) {
-            // Propel forward along facing (+Z) during roll
-            const rollYaw = player.root.rotation.y;
-            moveDir.set(Math.sin(rollYaw) * 8.5, 0, Math.cos(rollYaw) * 8.5);
+        } else if (playerRolling && rollMoveTimer > 0) {
+            rollMoveTimer -= dt;
+            // Propel along captured roll direction for the active burst window
+            moveDir.copy(rollDir).multiplyScalar(6.8);
         }
 
         /** AIGEN
@@ -657,7 +668,7 @@ game.bindToUpdate((dt) => {
          */
         const isBlocking = canAct && input.isKeyDown("b");
         if (canAct && input.isKeyPressed(" ")) {
-            startPlayerRoll();
+            startPlayerRoll(moveDir);
         } else if (canAct && input.isKeyPressed("f")) {
             startPlayerAttack();
         } else if (isBlocking) {
@@ -684,7 +695,7 @@ game.bindToUpdate((dt) => {
             verticalVelocity = -0.5; // small downward bias to keep ground snap engaged
         }
 
-        if (canAct && input.isKeyPressed(" ") && playerCC.grounded) {
+        if (canAct && input.isKeyPressed("control") && playerCC.grounded) {
             verticalVelocity = JUMP_SPEED;
             console.log("Jump!");
         }
