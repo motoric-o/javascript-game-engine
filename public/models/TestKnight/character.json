@@ -1,0 +1,10 @@
+{
+  "name": "TestKnight",
+  "base": "Orin-attack1.fbx",
+  "clips": {
+    "OrinAttack1": "Orin-attack1.fbx"
+  },
+  "height": 1.8,
+  "idle": { "from": "OrinAttack1", "frame": 2 },
+  "alpha": "opaque"
+}

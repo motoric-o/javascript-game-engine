@@ -26,6 +26,7 @@ import gsap from "gsap";
 import Navigation from "./engine/Core/Navigation.js";
 import NavAgent from "./engine/GameObjects/AI/NavAgent.js";
 import { Vector3, clamp } from "./engine/Util/Math.js";
+import { R15_MASKS, listRigBones, makePoseClip } from "./engine/Util/index.js";
 import ModelObject from "./engine/GameObjects/3D/ModelObject.js";
 
 const game = new Game({
@@ -208,20 +209,34 @@ async function spawnCharacter(url, height, radius = 0.4) {
 }
 
 const PLAYER_SPAWN = Vector3(0, 0.2, 4);
-const player = await spawnCharacter("/models/Knight/Knight.glb", 1.8);
+const player = await spawnCharacter("/models/Knight3/Knight3.glb", 1.8);
 player.setPosition(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
 player.play("Idle");
 
 /** AIGEN
+ * prompt: log Knight3 rig bones and register masked lower-body clips + procedural Block_Upper pose for layering test
+ */
+listRigBones(player.root);
+player.createMaskedAnimation("Walk", "Walk_Lower", R15_MASKS.UPPER_BODY, { exclude: true });
+player.createMaskedAnimation("Idle", "Idle_Lower", R15_MASKS.UPPER_BODY, { exclude: true });
+player.addAnimation(makePoseClip("Block_Upper", {
+    UpperTorso: [{ time: 0, rot: [0, -15, 0] }],
+    LeftUpperArm: [{ time: 0, rot: [-65, 35, 0] }],
+    LeftLowerArm: [{ time: 0, rot: [-45, 0, 0] }],
+    RightUpperArm: [{ time: 0, rot: [-20, -10, 15] }]
+}, { referenceRoot: player.root, degrees: true }));
+
+/** AIGEN
  * prompt: give the Knight a sword and shield from the Dungeon pack using attachToBone
  */
-// Mixamo hands: the right hand's -Z points along the blade, the left hand's +X faces out of the shield.
-const playerSword = player.attachToBone("mixamorig:RightHand", await game.Assets.instantiate("/models/Dungeon/weapon-sword.glb"), {
+const rightHandBone = player.getBone("RightHand") ? "RightHand" : "mixamorig:RightHand";
+const leftHandBone = player.getBone("LeftHand") ? "LeftHand" : "mixamorig:LeftHand";
+const playerSword = player.attachToBone(rightHandBone, await game.Assets.instantiate("/models/Dungeon/weapon-sword.glb"), {
     position: [0, 0.07, -0.1],
     rotation: [-Math.PI / 2, 0, 0],
     scale: 2.2
 });
-const playerShield = player.attachToBone("mixamorig:LeftHand", await game.Assets.instantiate("/models/Dungeon/shield-round.glb"), {
+const playerShield = player.attachToBone(leftHandBone, await game.Assets.instantiate("/models/Dungeon/shield-round.glb"), {
     position: [0.08, 0.06, 0],
     rotation: [-Math.PI / 2, Math.PI / 2, 0],
     scale: 2
@@ -266,6 +281,18 @@ scene.addObject(knight2);
 // Knight2 loops: CrouchedWalking once, then PunchCombo once, forever
 const knight2Cycle = () => knight2.playOnce("CrouchedWalking", 0.2, () => knight2.playOnce("PunchCombo", 0.2, knight2Cycle));
 knight2Cycle();
+
+/** AIGEN
+ * prompt: load TestKnight as a statue object to the left of knight2
+ */
+const testKnight = await spawnCharacter("/models/TestKnight/TestKnight.glb", 1.8);
+testKnight.addChild(new CharacterController("TestKnightCC")
+    .setOffset(0.02)
+    .setAutoStep(0.4, 0.25, true)
+    .setSnapToGround(0.35));
+testKnight.setPosition(-4.5, 0.2, 4);
+scene.addObject(testKnight);
+testKnight.play("OrinAttack1");
 
 
 
@@ -457,13 +484,22 @@ const JUMP_SPEED = 8.5;
 const PLAYER_ATTACK_RANGE = 2.2;
 const PLAYER_HIT_DELAY = 0.35; // seconds into the swing when the hit lands
 let playerAttacking = false;
+let playerRolling = false;
 let playerHitTimer = -1;
 
 function startPlayerAttack() {
     playerAttacking = true;
     playerHitTimer = PLAYER_HIT_DELAY;
-    player.playOnce("Slash", 0.1, () => {
+    player.playOnce("SwordSeq1", 0.1, () => {
         playerAttacking = false;
+    });
+}
+
+function startPlayerRoll() {
+    playerRolling = true;
+    player.stopAllOverlays(0.08);
+    player.playOnce("Roll", 0.08, () => {
+        playerRolling = false;
     });
 }
 
@@ -520,7 +556,8 @@ console.log(
     "[Rapier3D + EventManager + Environment + DebugManager Test Controls]\n" +
     "  WASD         : Move capsule (custom CharacterController physics)\n" +
     "  Shift        : Sprint\n" +
-    "  Space        : Jump (uses playerCC.grounded)\n" +
+    "  Space        : Roll (Knight3 Roll clip)\n" +
+    "  B (Hold)     : Block (tests Block_Upper overlay + Walk_Lower)\n" +
     "  Right-Drag   : Orbit camera\n" +
     "  L            : Toggle Pointer Lock\n" +
     "  H            : Toggle DebugManager (overlay, Rapier wireframes, grid/axes/shadow helpers)\n" +
@@ -589,8 +626,8 @@ game.bindToUpdate((dt) => {
         const right = Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
         const moveDir = Vector3(0, 0, 0);
 
-        // AIMOD: no movement mid-swing
-        const canAct = !playerAttacking;
+        // AIMOD: no movement mid-swing or mid-roll
+        const canAct = !playerAttacking && !playerRolling;
 
         if (canAct) {
             if (input.isKeyDown("w")) moveDir.add(forward);
@@ -605,15 +642,30 @@ game.bindToUpdate((dt) => {
             moveDir.normalize().multiplyScalar(speed);
             // AIGEN: turn the Warrior to face where it walks (model faces +Z)
             player.setRotation(0, Math.atan2(moveDir.x, moveDir.z), 0);
+        } else if (playerRolling) {
+            // Propel forward along facing (+Z) during roll
+            const rollYaw = player.root.rotation.y;
+            moveDir.set(Math.sin(rollYaw) * 8.5, 0, Math.cos(rollYaw) * 8.5);
         }
 
         /** AIGEN
-         * prompt 7: pick the Warrior animation from the movement state
+         * prompt 7: pick the Warrior animation from the movement state, plus Space roll and B block overlay
          */
-        if (canAct && input.isKeyPressed("f")) {
+        const isBlocking = canAct && input.isKeyDown("b");
+        if (canAct && input.isKeyPressed(" ")) {
+            startPlayerRoll();
+        } else if (canAct && input.isKeyPressed("f")) {
             startPlayerAttack();
+        } else if (isBlocking) {
+            player.play(isMoving ? "Walk_Lower" : "Idle_Lower", 0.12);
+            if (!player.hasOverlay("upper")) {
+                player.playOverlay("upper", "Block_Upper", { fadeTime: 0.12, loop: true });
+            }
         } else if (canAct) {
-            player.play(isMoving ? "Walk" : "Idle");
+            if (player.hasOverlay("upper")) {
+                player.stopOverlay("upper", 0.12);
+            }
+            player.play(isMoving ? (input.isKeyDown("shift") ? "Sprint" : "Walk") : "Idle");
         }
 
         if (playerHitTimer > 0) {
